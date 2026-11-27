@@ -1,0 +1,6 @@
+{
+  "project": "NInfer",
+  "revision": "3be711e37e95a49d21cf534509c4f45e631843a4",
+  "license": "Apache-2.0",
+  "role": "adapted numerical execution, kernels and state handling"
+}

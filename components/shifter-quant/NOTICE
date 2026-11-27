@@ -1,0 +1,7 @@
+Shifter Quant
+
+The SM120 instruction-specialization utility adapts the E0M3 instruction
+encoding technique implemented by the NInfer project under Apache-2.0.
+The compact CUDA row/warp contraction organization also adapts that project's
+Apache-2.0 integer kernel structure. The library is independently buildable and
+does not link to that project.

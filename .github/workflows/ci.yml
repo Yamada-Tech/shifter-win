@@ -1,0 +1,44 @@
+name: Shifter Host CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  package:
+    name: Combined package
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build and verify the wheel
+        run: |
+          python -m pip wheel --no-deps -w dist . -Ccmake.define.SHIFTER_BUILD_CUDA=OFF
+          python tools/check_wheel.py dist/*.whl
+      - name: Install and test
+        run: |
+          wheel=(dist/*.whl)
+          python -m pip install "${wheel[0]}[test]"
+          python -m pip check
+          python -c 'from importlib.metadata import distributions; assert not any(d.metadata["Name"].lower().startswith("nvidia-") for d in distributions())'
+          shifter --version
+          ./test.sh -q
+  engine:
+    name: Standalone Engine
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Install and test Engine with standalone Quant
+        run: |
+          python -m pip install ./components/shifter-quant './components/shifter-runtime[test]'
+          python -m pip check
+          shifter-runtime --version
+          python -m pytest -q components/shifter-runtime/tests

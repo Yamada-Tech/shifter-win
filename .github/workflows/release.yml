@@ -1,0 +1,101 @@
+name: Build release wheels
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build the compact wheels
+        run: |
+          docker build --target build -f tools/release/Dockerfile -t shifter-release-build tools/release
+          mkdir dist
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/source:ro" -v "$PWD/dist:/release" shifter-release-build \
+            /opt/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12 /source/tools/release/build_wheels.py \
+            --work /tmp/shifter-build --output /release --revision "$GITHUB_SHA" --jobs "$(nproc)"
+      - name: Archive the pinned Python runtime
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD/dist:/release" shifter-release-build \
+            tar -czf /release/shifter-python-3.12.16-linux-x86_64.tar.gz -C /opt/shifter-runtime python
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-candidates
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
+
+  qualify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [sm8x, sm120a]
+    runs-on: [self-hosted, linux, x64, cuda, "${{ matrix.backend }}"]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-candidates
+          path: dist/
+      - name: Install and serve with each wheel on Ubuntu 22.04
+        env:
+          SHIFTER_TEST_SERVING_MODEL: ${{ vars.SHIFTER_TEST_SERVING_MODEL }}
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          test -n "$SHIFTER_TEST_SERVING_MODEL"
+          model="$(realpath -e "$SHIFTER_TEST_SERVING_MODEL")"
+          test -f "$model" && test -r "$model"
+          docker build --target runtime -f tools/release/Dockerfile -t shifter-release-runtime tools/release
+          mkdir -p qualification
+          docker run --rm --gpus all --user "$(id -u):$(id -g)" -e HOME=/tmp -e NVIDIA_DRIVER_CAPABILITIES=compute,utility \
+            -v "$PWD:/source:ro" -v "$PWD/dist:/release:ro" -v "$PWD/qualification:/qualification" \
+            -v "$model:/checkpoint.gguf:ro" shifter-release-runtime \
+            /opt/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12 /source/tools/release/verify_wheels.py qualify \
+            --output /release --model /checkpoint.gguf --backend "$BACKEND" --reports /qualification
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: qualification-${{ matrix.backend }}
+          path: qualification/
+          if-no-files-found: warn
+
+  qualified:
+    needs: [build, qualify]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-candidates
+          path: dist/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: qualification-*
+          path: reports/
+      - name: Match the tested hashes for both GPU paths
+        run: |
+          python3 tools/release/verify_wheels.py confirm --output dist --reports reports --revision "$GITHUB_SHA"
+      - name: Stage GitHub runtime assets and PyPI launcher
+        run: |
+          python3 tools/release/runtime_manifest.py --output dist \
+            --python-archive dist/shifter-python-3.12.16-linux-x86_64.tar.gz --assets publication/github
+          python3 -m pip wheel --no-deps --wheel-dir publication/pypi ./components/shifter-launcher
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qualified-release
+          path: publication/
+          compression-level: 0
+          if-no-files-found: error

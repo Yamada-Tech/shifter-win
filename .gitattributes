@@ -1,0 +1,10 @@
+# Keep source and numerical fixtures consistent across development environments.
+* text=auto eol=lf
+
+# Distribution and compiled artifacts are binary when explicitly versioned.
+*.whl binary
+*.gz binary
+*.zip binary
+*.so binary
+*.dll binary
+*.dylib binary

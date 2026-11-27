@@ -1,0 +1,6 @@
+# codec base_bits group_signed packed_block_hex
+# Fixed little-endian 32-element blocks. Signs/scales are separate companions.
+shi4-g8-v1 4 1 98badcfe1032547698badcfe10325476f870
+sq4-g8-a1s1-v1 4 0 98badcfe1032547698badcfe10325476e4
+sq5-g8-a1s1-v1 5 0 30ca49abbd38ebcdbbff2088418a3928a9c59a7be4
+sq6-g8-a1s1-v1 6 0 60288e64699e68aaae6cebbe702ccf746ddf78aeef7cefffe4

@@ -1,0 +1,113 @@
+#pragma once
+#include "shifter/kernels/cuda/linear/pquant/a16.cuh"
+#include "shifter/kernels/cuda/common/numeric/convert.cuh"
+namespace shifter_native::ops::detail {
+// NInfer Q8 GEMV structure with channel scales folded into the input product.
+// At one token this avoids a separate activation-quantization launch.
+inline bool channel_bf16_gemv_supported(const Weight& w,int tokens){
+ if(w.qtype!=QType::PQ_INT8_CHANNEL_BF16 || tokens<1 || w.n>16384)return false;
+ if(tokens==1)return w.k==512 || w.k==2048 || w.k==4096;
+ if(w.n==9216 && w.k==2048)return tokens<=8;
+ if(w.n==2048 && w.k==4096)return tokens<=4;
+ return w.n==12288 && w.k==2048 && tokens==2;
+}
+template<int K,bool Paired,class Output,class Epilogue,class RowPolicy>
+__global__ __launch_bounds__(256,4) void channel_bf16_gemv(PquantOperands p,Output out,Epilogue ep,RowPolicy rows){
+ const int lane=threadIdx.x&31,begin=blockIdx.x*8+(threadIdx.x>>5);
+ constexpr int R=Paired?2:1;float acc[R]={};
+ #pragma unroll 2
+ for(int col=lane*8;col<K;col+=256){
+  const auto xv=*reinterpret_cast<const uint4*>(p.x+col);
+  const unsigned xx[4]={xv.x,xv.y,xv.z,xv.w};
+  #pragma unroll
+  for(int r=0;r<R;++r){const int row=rows.weight_row(begin,r,p.rows);
+   const auto* ci=p.scales+std::int64_t(row/128)*(128+K)+128;
+   const auto cv=*reinterpret_cast<const uint4*>(ci+col);
+   const unsigned cc[4]={cv.x,cv.y,cv.z,cv.w};
+   const auto w=*reinterpret_cast<const uint2*>(p.codes+std::int64_t(row)*K+col);
+   #pragma unroll
+   for(int j=0;j<4;++j){const auto x=common::bf16x2_bits_to_float2(xx[j]),c=common::bf16x2_bits_to_float2(cc[j]);const unsigned word=j<2?w.x:w.y;
+    acc[r]=fmaf(float(static_cast<signed char>(word>>((j%2)*16))),x.x*c.x,acc[r]);
+    acc[r]=fmaf(float(static_cast<signed char>(word>>((j%2)*16+8))),x.y*c.y,acc[r]);
+   }
+  }
+ }
+ #pragma unroll
+ for(int r=0;r<R;++r){for(int d=16;d;d>>=1)acc[r]+=__shfl_down_sync(0xffffffffu,acc[r],d);
+  const int row=rows.weight_row(begin,r,p.rows);acc[r]*=__bfloat162float(p.scales[std::int64_t(row/128)*(128+K)+row%128]);
+ }
+ if(!lane){if constexpr(Paired)ep.apply_pair(out,begin,0,acc[0],acc[1]);else linear_finish_row(out,ep,begin,0,acc,1);}
+}
+template<int K,int T,bool Paired,int W,class Output,class Epilogue,class RowPolicy>
+__global__ __launch_bounds__(256,(T<=4?4:2)) void channel_bf16_tile(PquantOperands p,Output out,Epilogue ep,RowPolicy rows){
+ const int lane=threadIdx.x&31,warp=threadIdx.x>>5,split=warp%W,local_row=warp/W,begin=blockIdx.x*(8/W)+local_row;
+ constexpr int R=Paired?2:1;float acc[R][T]={};
+ #pragma unroll 2
+ for(int col=(split*32+lane)*8;col<K;col+=256*W){
+  #pragma unroll
+  for(int r=0;r<R;++r){const int row=rows.weight_row(begin,r,p.rows);
+   const auto* ci=p.scales+std::int64_t(row/128)*(128+K)+128;
+   const auto cv=*reinterpret_cast<const uint4*>(ci+col);
+   const unsigned cc[4]={cv.x,cv.y,cv.z,cv.w};
+   const auto w=*reinterpret_cast<const uint2*>(p.codes+std::int64_t(row)*K+col);float weights[8];
+   #pragma unroll
+   for(int j=0;j<4;++j){const auto c=common::bf16x2_bits_to_float2(cc[j]);const unsigned word=j<2?w.x:w.y;
+    weights[2*j]=float(static_cast<signed char>(word>>((j%2)*16)))*c.x;
+    weights[2*j+1]=float(static_cast<signed char>(word>>((j%2)*16+8)))*c.y;
+   }
+#if __CUDA_ARCH__ >= 1000
+   if constexpr (T == 4 && !Paired) {
+    // Process two independent verification columns per FP32x2 instruction.
+    // Both accumulators retain the scalar channel order and FP32 rounding.
+    #pragma unroll
+    for(int t=0;t<4;t+=2) {
+     const auto first=*reinterpret_cast<const uint4*>(p.x+std::int64_t(t)*K+col);
+     const int second_token=t+1<p.tokens?t+1:t;
+     const auto second=*reinterpret_cast<const uint4*>(p.x+std::int64_t(second_token)*K+col);
+     const unsigned a[4]={first.x,first.y,first.z,first.w};
+     const unsigned b[4]={second.x,second.y,second.z,second.w};
+     float2 sum=make_float2(acc[r][t],acc[r][t+1]);
+     #pragma unroll
+     for(int j=0;j<4;++j){
+      const float2 u=common::bf16x2_bits_to_float2(a[j]);
+      const float2 v=common::bf16x2_bits_to_float2(b[j]);
+      sum=__ffma2_rn(make_float2(weights[2*j],weights[2*j]),make_float2(u.x,v.x),sum);
+      sum=__ffma2_rn(make_float2(weights[2*j+1],weights[2*j+1]),make_float2(u.y,v.y),sum);
+     }
+     acc[r][t]=sum.x;
+     acc[r][t+1]=sum.y;
+    }
+   } else
+#endif
+   #pragma unroll
+   for(int t=0;t<T;++t)if(t<p.tokens){
+    const auto xv=*reinterpret_cast<const uint4*>(p.x+std::int64_t(t)*K+col);const unsigned xx[4]={xv.x,xv.y,xv.z,xv.w};
+    #pragma unroll
+    for(int j=0;j<4;++j){const auto x=common::bf16x2_bits_to_float2(xx[j]);acc[r][t]=fmaf(weights[2*j],x.x,acc[r][t]);acc[r][t]=fmaf(weights[2*j+1],x.y,acc[r][t]);}
+   }
+  }
+ }
+ #pragma unroll
+ for(int r=0;r<R;++r){const int row=rows.weight_row(begin,r,p.rows);const float co=__bfloat162float(p.scales[std::int64_t(row/128)*(128+K)+row%128]);
+  #pragma unroll
+  for(int t=0;t<T;++t){for(int d=16;d;d>>=1)acc[r][t]+=__shfl_down_sync(0xffffffffu,acc[r][t],d);acc[r][t]*=co;}
+ }
+ if constexpr(W>1){
+  __shared__ float partial[8/W][W][R][T];
+  if(!lane)for(int r=0;r<R;++r)for(int t=0;t<T;++t)partial[local_row][split][r][t]=acc[r][t];
+  __syncthreads();
+  if(!lane&&!split)for(int r=0;r<R;++r)for(int t=0;t<T;++t)for(int s=1;s<W;++s)acc[r][t]+=partial[local_row][s][r][t];
+ }
+ if(!lane&&!split){if constexpr(Paired){for(int t=0;t<T;++t)if(t<p.tokens)ep.apply_pair(out,begin,t,acc[0][t],acc[1][t]);}else linear_finish_row(out,ep,begin,0,acc[0],p.tokens);}
+}
+template<class Output,class Epilogue,class RowPolicy=PquantIdentityRows>
+void launch_channel_bf16_gemv(PquantOperands p,Output out,Epilogue ep,cudaStream_t stream,RowPolicy rows={}){
+ const auto launch=[&]<int K>(){
+  if(p.tokens==1)channel_bf16_gemv<K,RowPolicy::kPaired><<<p.rows/(RowPolicy::kPaired?16:8),256,0,stream>>>(p,out,ep,rows);
+  else if(p.tokens<=2)channel_bf16_tile<K,2,RowPolicy::kPaired,2><<<p.rows/(RowPolicy::kPaired?8:4),256,0,stream>>>(p,out,ep,rows);
+  else if(p.tokens<=4)channel_bf16_tile<K,4,RowPolicy::kPaired,2><<<p.rows/(RowPolicy::kPaired?8:4),256,0,stream>>>(p,out,ep,rows);
+  else channel_bf16_tile<K,8,RowPolicy::kPaired,2><<<p.rows/(RowPolicy::kPaired?8:4),256,0,stream>>>(p,out,ep,rows);
+ };
+ if(p.k==512)launch.template operator()<512>();else if(p.k==2048)launch.template operator()<2048>();else launch.template operator()<4096>();
+}
+}

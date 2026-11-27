@@ -1,0 +1,9 @@
+Shifter Engine
+
+Portions of the native CUDA implementation is derived from NInfer, licensed
+under Apache-2.0. Original source notices and bundled third-party licenses are
+preserved under third_party/attribution and the required dependency folders.
+
+The optional CUDA rejection sampling implementation is adapted from vLLM,
+Copyright contributors to the vLLM project, licensed under Apache-2.0.
+https://github.com/vllm-project/vllm

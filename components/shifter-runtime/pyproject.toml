@@ -1,0 +1,55 @@
+[build-system]
+requires = ["scikit-build-core>=0.11,<2", "pybind11>=3.0,<4"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "shifter-runtime"
+version = "0.1.0.dev0"
+description = "Recipe-first local inference engine"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26,<3",
+  "pydantic>=2.11,<3",
+  "PyYAML>=6,<7",
+  "huggingface-hub>=1.1,<3",
+  "shifter-quant>=0.1.0.dev1",
+]
+
+[project.optional-dependencies]
+cuda = [
+  "tokenizers>=0.21,<1",
+  "jinja2>=3.1.6,<4",
+  "nvidia-cuda-runtime>=13,<14; sys_platform == 'linux'",
+  "nvidia-cublas>=13,<14; sys_platform == 'linux'",
+]
+test = ["pytest>=8,<10", "jinja2>=3.1.6,<4"]
+
+[project.scripts]
+shifter-runtime = "shifter.cli:runtime_main"
+
+[tool.scikit-build]
+cmake.version = ">=3.28"
+wheel.packages = ["src/shifter"]
+wheel.license-files = ["LICENSE", "NOTICE", "third_party/**/LICENSE*", "third_party/**/NOTICE*", "third_party/**/UNICODE-LICENSE", "third_party/attribution/*LICENSE"]
+build-dir = "build/{wheel_tag}"
+build.targets = ["shifter_package"]
+sdist.include = [
+  "cmake/**",
+  "third_party/**",
+  "CMakeLists.txt",
+  "README.md",
+  "NOTICE",
+  "examples/**",
+  "tests/**",
+]
+sdist.exclude = [
+  "src/shifter/**/*.so",
+  "src/shifter/**/*.so.*",
+  "src/shifter/**/*.dylib",
+  "src/shifter/**/*.dll",
+  "src/shifter/**/*.pyd",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
