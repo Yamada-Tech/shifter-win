@@ -36,14 +36,6 @@ pip install shifter-launcher
 shifter serve hif1000/Qwen3.8-27B-SQ4-GGUF
 ```
 
-The managed runtime uses its own Python 3.12 environment. Run `shifter init`
-to set it up in advance, `shifter update` to upgrade it, or `shifter rollback`
-to switch to the previous runtime.
-
-From a checkout, `pip install ./components/shifter-launcher` installs the
-launcher alone and skips CUDA compilation. Use a separate Python environment
-if you also want a full source build.
-
 Your first launch downloads the model. Once the server is ready, send a test
 request from another terminal.
 

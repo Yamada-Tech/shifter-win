@@ -1,31 +1,54 @@
 # Install Shifter
 
-## Install a published release
+For most users, install the launcher from PyPI. It provides the `shifter`
+command and sets up the engine on first use.
 
-In your active Python environment:
+| Installation path | What pip installs | Command |
+|---|---|---|
+| `pip install shifter-launcher` | Launcher from PyPI | `shifter` |
+| `pip install ./components/shifter-launcher` | Launcher from a checkout | `shifter` |
+| [Install a GitHub wheel](#install-the-runtime-wheel-directly) | Prebuilt runtime with Quant | `shifter-runtime` |
+| `pip install .` | Launcher, runtime, and Quant built from source | `shifter` and `shifter-runtime` |
+
+## Install the launcher
+
+Run these commands in your active Python environment:
 
 ```sh
 pip install shifter-launcher
 shifter serve hif1000/Qwen3.8-27B-SQ4-GGUF
 ```
 
-The launcher runs on Python 3.11 or newer. On first serve, it downloads
-the combined CUDA runtime from GitHub Releases and installs it into a managed
-Python 3.12 environment. Use `shifter init` to initialize it in advance.
+The launcher runs on Python 3.11 or newer. The prebuilt runtime requires
+Linux x86-64, glibc 2.35 or newer, and a compatible NVIDIA driver. On first
+serve, Shifter downloads the runtime from GitHub Releases and sets up its own
+Python 3.12 environment. Later runs reuse that environment. The model
+downloads separately on first use.
 
-From a checkout, use `pip install ./components/shifter-launcher` to install the
-launcher without compiling CUDA.
+Run `shifter init` to set up the runtime in advance, `shifter update` to update
+it, or `shifter rollback` to switch to the previous runtime. Update the launcher
+itself with `pip install -U shifter-launcher`.
+
+From the repository root, use `pip install ./components/shifter-launcher` to
+install the same launcher from the checkout. Both launcher paths skip CUDA
+compilation. Use separate Python environments if you also want a full source
+build.
 
 ## Install the runtime wheel directly
 
-Download the Linux x86-64 runtime wheel from GitHub Releases and install it in
-a compatible Python 3.12 environment. The runtime wheel provides the
-`shifter-runtime` command.
+Download the [runtime wheel from GitHub Releases](https://github.com/yufenghuang/shifter/releases/latest)
+if you want to manage the engine directly in your own Python 3.12 environment.
+The prebuilt runtime requires Linux x86-64, glibc 2.35 or newer, and a compatible
+NVIDIA driver. It includes both the general CUDA and optimized Blackwell
+backends and selects the backend at startup.
 
 ```sh
 pip install ./shifter_runtime-0.1.0-cp312-cp312-manylinux_2_35_x86_64.whl
 shifter-runtime serve hif1000/Qwen3.8-27B-SQ4-GGUF
 ```
+
+You can serve immediately after installation. To update a direct install,
+download the newer runtime wheel and install it with pip in the same environment.
 
 ## Build from source on Linux CUDA
 
@@ -39,7 +62,8 @@ shifter --version
 
 The source build packages the launcher, engine, and Quant together. The
 `shifter` command uses that engine in your active Python environment. The
-`shifter-runtime` command calls the engine directly.
+`shifter-runtime` command calls the engine directly. To update a source build,
+pull the source changes and rerun the same install command and build options.
 For your first inference request, see the [README quickstart](../README.md#quickstart).
 
 | Requirement | Supported configuration |
@@ -88,8 +112,20 @@ Pass CMake cache options to pip as `-Ccmake.define.NAME=value`.
 | `SHIFTER_BUILD_CUDA` | `ON` on supported Linux hosts, `OFF` otherwise | Use `OFF` for a host-only install. The host-only wheel omits NVIDIA runtime dependencies and CUDA serving. |
 | `SHIFTER_NATIVE_CUTLASS_INCLUDE_DIR` | Unset | Point an SM8x build to a local CUTLASS 4.2.1 `include` directory. When unset, CMake fetches the pinned headers. |
 
-For standalone component build flags, see [Engine](../components/shifter-runtime/README.md#building-from-source)
-and [Quant](../components/shifter-quant/docs/development.md).
+## Install individual components for development
+
+Run these commands from the repository root. Follow the component guides for
+build prerequisites and flags.
+
+| Component | Command |
+|---|---|
+| [Launcher](../components/shifter-launcher/README.md) | `pip install ./components/shifter-launcher` |
+| [Runtime with CUDA](../components/shifter-runtime/README.md#building-from-source) | `pip install ./components/shifter-quant './components/shifter-runtime[cuda]'` |
+| [Quant](../components/shifter-quant/docs/development.md) | `pip install ./components/shifter-quant` |
+
+The standalone runtime build uses the separate Quant package and exposes
+`shifter-runtime`. The prebuilt runtime wheel and full source build already
+include Quant.
 
 ### Host-only development and testing
 
@@ -128,8 +164,9 @@ Use pip build isolation for a standard install. See the
 - **The CLI is missing or imports the wrong package.** Verify the active
   environment with `python -m pip show shifter-launcher shifter-runtime`.
   Use separate environments for a launcher-only install and a source build.
-- **Model loading fails.** Run `shifter inspect /path/to/model.gguf`.
-  Check the artifact format and available VRAM. Lower
+- **Model loading fails.** Run `shifter inspect /path/to/model.gguf` with the
+  launcher or `shifter-runtime inspect /path/to/model.gguf` with a direct
+  install. Check the artifact format and available VRAM. Lower
   `--context-size` or `--parallel` if request state exceeds available VRAM.
 - **Startup runs out of disk space.** Downloads, temporary preparation, and
   the optional persistent prepared cache have separate storage requirements.
