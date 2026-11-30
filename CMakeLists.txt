@@ -25,13 +25,16 @@ endif()
 
 if(MSVC)
   # Keep UTF-8 sources independent of the system code page, report an accurate
-  # __cplusplus, and allow the large instantiation objects. nvcc receives the
+  # __cplusplus, allow the large instantiation objects, and make nvcc/MSVC use the
+  # same preprocessor as the host compiler (CCCL requires it). nvcc receives the
   # same settings through its host-compiler option so both passes agree.
   add_compile_options(
     $<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/Zc:preprocessor>
     $<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>
     $<$<COMPILE_LANGUAGE:CXX>:/bigobj>
     $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8>
+    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>
     $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:__cplusplus>
     $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/bigobj>)
 endif()
