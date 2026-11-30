@@ -2,7 +2,15 @@
 add_library(shifter_native_ops SHARED)
 shifter_native_internal_includes(shifter_native_ops)
 shifter_cuda_library(shifter_native_ops)
-target_link_libraries(shifter_native_ops PUBLIC shifter_native_core PRIVATE shifter_native_ops_non_rdc)
+if(WIN32)
+  # MSVC only pulls referenced members out of a static archive, so the launchers
+  # in this archive would never reach shifter_native_ops and its import library
+  # misses their symbols. Linux keeps the plain private link unchanged.
+  target_link_libraries(shifter_native_ops PUBLIC shifter_native_core
+    PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,shifter_native_ops_non_rdc>)
+else()
+  target_link_libraries(shifter_native_ops PUBLIC shifter_native_core PRIVATE shifter_native_ops_non_rdc)
+endif()
 
 # Non-RDC kernels keep instruction and register-allocation choices within one translation unit.
 # This private PIC archive joins the shared library through host launchers.
