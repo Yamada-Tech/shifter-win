@@ -1,4 +1,5 @@
 #include "shifter/recipes/types/cuda/native/runtime/engine/context_capacity.h"
+#include "shifter/recipes/types/cuda/native/runtime/contract/uint128.h"
 
 #include <algorithm>
 #include <array>
@@ -228,7 +229,7 @@ estimate_context_token_capacity(std::span<const ContextCapacityResolution> capac
             throw std::invalid_argument(
                 "Context capacity estimate requires matching model references");
         const auto usable   = capacity.device_bytes / capacity.block_bytes * capacity.block_bytes;
-        const auto estimate = static_cast<unsigned __int128>(usable) * local.request_count *
+        const auto estimate = static_cast<uint128_t>(usable) * local.request_count *
                               local.tokens_per_request / local.device_bytes;
         if (estimate < tokens) tokens = static_cast<std::uint64_t>(estimate);
     }

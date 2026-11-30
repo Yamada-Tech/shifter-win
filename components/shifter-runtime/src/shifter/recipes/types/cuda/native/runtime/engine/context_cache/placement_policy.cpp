@@ -1,4 +1,5 @@
 #include "shifter/recipes/types/cuda/native/runtime/engine/context_cache/placement_policy.h"
+#include "shifter/recipes/types/cuda/native/runtime/contract/uint128.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -6,7 +7,7 @@
 namespace shifter_native::runtime {
 namespace {
 
-using WideTokens = unsigned __int128;
+using WideTokens = uint128_t;
 
 struct Choice {
     std::size_t candidate;

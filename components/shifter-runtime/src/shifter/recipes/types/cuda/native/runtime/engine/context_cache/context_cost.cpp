@@ -1,4 +1,5 @@
 #include "shifter/recipes/types/cuda/native/runtime/engine/context_cache/context_cost.h"
+#include "shifter/recipes/types/cuda/native/runtime/contract/uint128.h"
 
 #include <nlohmann/json.hpp>
 
@@ -27,7 +28,7 @@ const std::vector<ContextCostMachinePreset>& compiled_context_cost_defaults();
 namespace {
 
 using Json = nlohmann::json;
-using U128 = unsigned __int128;
+using U128 = uint128_t;
 
 constexpr std::size_t direction_index(ContextTransferDirection direction) noexcept {
     return static_cast<std::size_t>(direction);
