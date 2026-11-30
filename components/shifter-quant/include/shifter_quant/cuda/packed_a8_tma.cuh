@@ -473,7 +473,6 @@ __global__ __launch_bounds__(S::kThreads,S::kMinBlocksPerSm) void pquant_s8_int3
             common::cta_mbarrier_arrive_expect_tx(full+stage,(BT+BR)*BK);
             common::tma_load_2d(activation+stage*BT*BK,&descriptors.activation[domain],kt*BK,tb,full+stage);
             common::tma_load_2d(weight+stage*BR*BK,&descriptors.weight,kt*BK,rb,full+stage);
-        #endif
         }
         return;
     }
@@ -494,4 +493,5 @@ __global__ __launch_bounds__(S::kThreads,S::kMinBlocksPerSm) void pquant_s8_int3
 
 }
 
+#endif
 }
