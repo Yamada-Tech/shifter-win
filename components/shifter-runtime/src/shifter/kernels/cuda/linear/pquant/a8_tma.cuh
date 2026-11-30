@@ -4,6 +4,7 @@
 #include "shifter/kernels/cuda/linear/pquant/a8.h"
 #include "shifter/recipes/types/cuda/native/core/device.h"
 namespace shifter_native::ops::detail {
+#if SHIFTER_NATIVE_HAS_TMA
 template<class Output,class Epilogue>
 void launch_pquant_s8_tma(PquantOperands p,PquantA8Workspace a,Output out,Epilogue ep,cudaStream_t stream) {
     const auto domains=pquant_domains(p.rows);
@@ -40,4 +41,5 @@ void launch_pquant_s8_paired_tma(PquantOperands p,PquantA8Workspace a,Output out
  else launch.template operator()<Fp8A8TmaMmaSchedule<64,128,128,2,4,2,1>>();
  CUDA_CHECK(cudaGetLastError());
 }
+#endif
 } // namespace shifter_native::ops::detail
