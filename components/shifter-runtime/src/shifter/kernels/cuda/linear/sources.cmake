@@ -59,6 +59,11 @@ else()
   target_link_libraries(shifter_native_pquant_e0 PRIVATE shifter_native_core CUDA::cudart)
   target_link_libraries(shifter_native_ops PRIVATE shifter_native_pquant_e0)
 endif()
+if(WIN32)
+  # Same as shifter_native_cpu/shifter_native_core: without exports MSVC emits no
+  # import library, so shifter_native_ops fails to link with LNK1181.
+  set_target_properties(shifter_native_pquant_e0 PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
 
 target_sources(shifter_native_pquant_e0 PRIVATE
   "${SHIFTER_SOURCE_ROOT}/src/shifter/kernels/cuda/linear/pquant/products/products.cu")
