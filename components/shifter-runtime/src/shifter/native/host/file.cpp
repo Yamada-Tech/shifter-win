@@ -29,9 +29,10 @@ namespace {
 
 #ifdef _WIN32
 using FileOffset = std::int64_t;
-// The UCRT stat buffer tag is __stat64; _fstat64 takes struct __stat64 *.
-// Writing struct _stat64 here would declare a new incomplete type instead.
-using FileStat = struct __stat64;
+// UCRT stat buffer type is _stat64 (macro __stat64 aliases it).
+// Writing struct _stat64 inside an anonymous namespace declares a new
+// incomplete type; qualify it with struct ::_stat64 instead.
+using FileStat = struct ::_stat64;
 constexpr auto close_file = ::_close;
 constexpr auto stat_file = ::_fstat64;
 #else
