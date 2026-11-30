@@ -63,6 +63,9 @@ if(WIN32)
   # Same as shifter_native_cpu/shifter_native_core: without exports MSVC emits no
   # import library, so shifter_native_ops fails to link with LNK1181.
   set_target_properties(shifter_native_pquant_e0 PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+  # Same again one level up: the _cuda Python extension links against ops and
+  # needs its import library.
+  set_target_properties(shifter_native_ops PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 endif()
 
 target_sources(shifter_native_pquant_e0 PRIVATE
