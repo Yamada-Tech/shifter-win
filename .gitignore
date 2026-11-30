@@ -6,6 +6,7 @@ __pycache__/
 /build/
 /build-win/
 /build-win.log
+/build-win.raw.log
 /dist/
 
 /components/shifter-launcher/build/
