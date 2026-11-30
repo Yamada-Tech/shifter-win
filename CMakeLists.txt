@@ -24,6 +24,9 @@ if(SHIFTER_BUILD_CUDA)
 endif()
 
 if(MSVC)
+  # nvtx3 (nvtxDetail/nvtxImpl.h) includes <windows.h>, whose min/max macros
+  # break std::numeric_limits<...>::max(); suppress them project-wide.
+  add_compile_definitions(NOMINMAX)
   # Keep UTF-8 sources independent of the system code page, report an accurate
   # __cplusplus, allow the large instantiation objects, and make nvcc/MSVC use the
   # same preprocessor as the host compiler (CCCL requires it). nvcc receives the
