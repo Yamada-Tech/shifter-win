@@ -1655,17 +1655,19 @@ static shq_status run_impl(shq_cuda_plan *p, const void *x, shq_dtype dtype, siz
                     return;
                 }
                 auto launch = [&](auto tag) {
-                    constexpr int T = decltype(tag)::value;
                     auto typed = [&](auto vtag) {
-                        constexpr int Variant = decltype(vtag)::value;
                         if (half)
-                            compact_linear<true, T, Variant><<<(n + 3) / 4, 128, 0, stream>>>(
+                            compact_linear<true, decltype(tag)::value,
+                                           decltype(vtag)::value>
+                                <<<(n + 3) / 4, 128, 0, stream>>>(
                                 p->packed, p->signs ? static_cast<const void *>(rotated) : input,
                                 p->ci + seg.scale_index * k, p->signs ? 0 : int(dtype), scales,
                                 p->co, indices, counts, values, out, p->codec, k, n, p->n, begin, t,
                                 p->cap, bf);
                         else
-                            compact_linear<false, T, Variant><<<(n + 3) / 4, 128, 0, stream>>>(
+                            compact_linear<false, decltype(tag)::value,
+                                           decltype(vtag)::value>
+                                <<<(n + 3) / 4, 128, 0, stream>>>(
                                 p->packed, a, nullptr, 0, scales, p->co, indices, counts, values,
                                 out, p->codec, k, n, p->n, begin, t, p->cap, bf);
                     };
