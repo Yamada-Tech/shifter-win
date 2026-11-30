@@ -57,6 +57,8 @@ struct uint128_t {
     constexpr uint128_t operator~() const noexcept {
         return uint128_t(~hi, ~lo);
     }
+
+    explicit operator std::uint64_t() const noexcept { return lo; }
 };
 
 inline uint128_t from_hi_lo(std::uint64_t h, std::uint64_t l) noexcept {
@@ -106,10 +108,9 @@ inline uint128_t operator*(uint128_t a, std::uint64_t b) noexcept {
     std::uint64_t mid = _umul128(a.hi, b, &mid_hi);
     std::uint64_t lo_hi_part;
     std::uint64_t lo_part = _umul128(a.lo, b, &lo_hi_part);
-    std::uint64_t new_lo = lo_part + mid;
-    std::uint64_t carry = (new_lo < lo_part) ? 1ULL : 0ULL;
-    std::uint64_t new_hi = lo_hi_part + mid_hi + carry;
-    return uint128_t(new_hi, new_lo);
+    // (a.hi * b) contributes mid * 2^64; (a.lo * b) contributes lo_part + lo_hi_part * 2^64.
+    // mid_hi beyond 2^128 is discarded.
+    return uint128_t(mid + lo_hi_part, lo_part);
 }
 
 inline uint128_t operator*(std::uint64_t a, uint128_t b) noexcept { return b * a; }
