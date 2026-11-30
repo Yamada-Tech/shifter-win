@@ -9,9 +9,14 @@ add_compile_definitions(
 
 project(shifter_native LANGUAGES C CXX CUDA)
 string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" shifter_host_processor)
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
-   NOT shifter_host_processor MATCHES "^(x86_64|amd64|aarch64|arm64)$")
-  message(FATAL_ERROR "The native CUDA backend requires Linux on x86-64 or AArch64")
+set(shifter_host_supported OFF)
+if(shifter_host_processor MATCHES "^(x86_64|amd64|aarch64|arm64)$")
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (WIN32 AND MSVC))
+    set(shifter_host_supported ON)
+  endif()
+endif()
+if(NOT shifter_host_supported)
+  message(FATAL_ERROR "The native CUDA backend requires Linux on x86-64 or AArch64, or Windows on x86-64 with MSVC")
 endif()
 shifter_native_configure_platform()
 
