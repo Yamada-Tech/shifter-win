@@ -96,6 +96,7 @@ inline constexpr int bf16_tma_scratch_bytes =
           : linear_epilogue_bytes<Schedule, Epilogue>)+127) /
     128 * 128;
 
+#if SHIFTER_NATIVE_HAS_TMA
 template <class Schedule, bool FullTokens, class Output, class Epilogue, int Splits = 1,
           class WeightAccess = Bf16ContiguousTmaWeightAccess>
 __global__
@@ -175,6 +176,7 @@ __launch_bounds__(Schedule::kThreads, Schedule::kMinBlocksPerSm) void bf16_a16_t
     bf16_finish_mma_tile<Schedule, FullTokens>(output, epilogue, storage, accum, row_begin,
                                                token_begin, rows, token_offset + count, warp, lane);
 }
+#endif
 
 // The implementation follows in bf16_template_launch.cuh after this header.
 template <class Schedule, int Splits, class Output, class Epilogue>
