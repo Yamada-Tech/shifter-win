@@ -9,7 +9,9 @@
 #include "shifter_quant/cuda/token_major_mma_epilogue.cuh"
 #include <type_traits>
 namespace shifter_native::ops::detail {
+#if SHIFTER_NATIVE_HAS_TMA
 struct alignas(128) PquantS8TmaDescriptors { CUtensorMap activation[4],weight; };
+#endif
 template <class Schedule>
 __device__ __forceinline__ void
 pquant_s8_compute_stage(const std::uint8_t* activation_stage, const std::uint8_t* weight_stage,
@@ -332,6 +334,7 @@ pquant_finish_s8_tile(Output output, Epilogue epilogue, RowPolicy row_policy,
         }
     }
 }
+#if SHIFTER_NATIVE_HAS_TMA
 template<class S,class Output,class Epilogue>
 __global__ __launch_bounds__(S::kThreads,S::kMinBlocksPerSm) void pquant_s8_tma_kernel(
     const __grid_constant__ PquantS8TmaDescriptors descriptors,PquantOperands p,
@@ -374,8 +377,10 @@ __global__ __launch_bounds__(S::kThreads,S::kMinBlocksPerSm) void pquant_s8_tma_
     pquant_finish_s8_tile<S,false>(linear_output_tile<BR>(output,rb),epilogue,Fp8IdentityRows{},mem,acc,
         a.scales+domain*p.tokens,p.scales,rb,tb,p.rows,p.tokens,p.k,warp,lane,p,a,domain);
 }
+#endif
 // Native warp-paired SwiGLU TMA schedule. The only extra stage is the
 // second activation plane required by the existing independent gate/up ci.
+#if SHIFTER_NATIVE_HAS_TMA
 template<class S,class Output>
 __global__ __launch_bounds__(S::kThreads,S::kMinBlocksPerSm) void pquant_s8_paired_tma_kernel(
  const __grid_constant__ PquantS8TmaDescriptors descriptors,PquantOperands p,
@@ -439,6 +444,8 @@ __global__ __launch_bounds__(S::kThreads,S::kMinBlocksPerSm) void pquant_s8_pair
  asm volatile("bar.sync 1, %0;"::"r"(S::kConsumerWarps*32):"memory");
  SwiGluTokenMajorMmaEpilogue{}.template finish_tile<S,false>(linear_output_tile<BR/2>(output,rb),mem,values,rb,tb,p.rows,p.tokens);
 }
+#endif
+#if SHIFTER_NATIVE_HAS_TMA
 template<class S,class Output,class Epilogue>
 __global__ __launch_bounds__(S::kThreads,S::kMinBlocksPerSm) void pquant_s8_int32_tma_kernel(
     const __grid_constant__ PquantS8TmaDescriptors descriptors,PquantOperands p,
@@ -466,6 +473,7 @@ __global__ __launch_bounds__(S::kThreads,S::kMinBlocksPerSm) void pquant_s8_int3
             common::cta_mbarrier_arrive_expect_tx(full+stage,(BT+BR)*BK);
             common::tma_load_2d(activation+stage*BT*BK,&descriptors.activation[domain],kt*BK,tb,full+stage);
             common::tma_load_2d(weight+stage*BR*BK,&descriptors.weight,kt*BK,rb,full+stage);
+        #endif
         }
         return;
     }
