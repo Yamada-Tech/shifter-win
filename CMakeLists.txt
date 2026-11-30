@@ -23,6 +23,19 @@ if(SHIFTER_BUILD_CUDA)
   endif()
 endif()
 
+if(MSVC)
+  # Keep UTF-8 sources independent of the system code page, report an accurate
+  # __cplusplus, and allow the large instantiation objects. nvcc receives the
+  # same settings through its host-compiler option so both passes agree.
+  add_compile_options(
+    $<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>
+    $<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>
+    $<$<COMPILE_LANGUAGE:CXX>:/bigobj>
+    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/utf-8>
+    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:__cplusplus>
+    $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/bigobj>)
+endif()
+
 set(BUILD_TESTING OFF)
 set(BUILD_SHARED_LIBS ON)
 set(SHIFTER_QUANT_BUILD_EXAMPLES OFF)
