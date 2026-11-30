@@ -4,6 +4,12 @@ add_library(shifter_native_cpu SHARED
 )
 shifter_native_internal_includes(shifter_native_cpu)
 target_link_libraries(shifter_native_cpu PRIVATE Threads::Threads)
+if(WIN32)
+  # MSVC does not emit an import library for a DLL without exports, which
+  # breaks targets linking shifter_native_cpu (LNK1181). Export symbols
+  # automatically on Windows only; no effect on Linux builds.
+  set_target_properties(shifter_native_cpu PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
 
 add_library(shifter_native_core SHARED
   "${SHIFTER_SOURCE_ROOT}/src/shifter/recipes/types/cuda/native/core/arena.cpp"
@@ -35,3 +41,8 @@ shifter_native_internal_includes(shifter_native_core)
 shifter_cuda_library(shifter_native_core)
 target_link_libraries(shifter_native_core PUBLIC shifter_native_cpu CUDA::cudart CUDA::nvtx3 Threads::Threads)
 target_link_libraries(shifter_native_core PRIVATE shifter_native_host)
+if(WIN32)
+  # Same as shifter_native_cpu: without exports MSVC emits no import library,
+  # so downstream targets (shifter_native_pquant_e0) fail with LNK1181.
+  set_target_properties(shifter_native_core PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
