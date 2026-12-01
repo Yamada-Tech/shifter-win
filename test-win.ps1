@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Manual smoke test for the native Windows build of Shifter (run by hand on the server PC).
 
@@ -37,7 +37,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Python = $PythonPath
-$ShifterExe = Join-Path (Split-Path $Python) 'Scripts\shifter.exe'
+$ShifterExe = Join-Path (Split-Path $Python) 'shifter.exe'
 $ServerLog = Join-Path (Get-Location) 'test-win.serve.log'
 
 function Write-Step([string]$title) {
