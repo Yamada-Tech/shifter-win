@@ -101,6 +101,23 @@ cuBLASLt が圧縮されにくいため zip が大きくなります。sm_86 の
 - **sm_80 / sm_89 では PTX JIT が走る場合があります。** 起動が遅くなる、または
   環境依存の問題が出る可能性があります（未確認）。
 
+## 修正した不具合
+
+- **2 ターン目以降が `chat template rejected the request: 'dict object' has no
+  attribute 'tool_calls'` で 400 になる**（本 fork で修正。上流の Windows 固有では
+  なく、Linux でも同じ症状になります）。
+  原因は、モデルに埋め込まれた chat template が `message.tool_calls` を
+  `is defined` の確認なしに読む一方、Shifter は chat テンプレートを
+  `StrictUndefined` で評価するため、`role: assistant` の履歴メッセージに
+  `tool_calls` が無い場合に Jinja が例外を出していました（1 ターン目は assistant
+  分岐に入らないため発生しませんでした）。
+  修正は、テンプレートへ渡す直前で各メッセージに `tool_calls: []` を補う
+  一般的なもので、OS 固有の分岐はありません。ツール呼び出し自体は引き続き
+  HTTP API では受け付けません（`messages` は `role` と text content のみ）。
+  回帰テストは `components/shifter-runtime/tests/test_chat_templates.py` に、
+  GGUF に実嵌入のテンプレート
+  （`tests/fixtures/qwen_chat_template.jinja`）を使うケースを追加しました。
+
 ## 報告のお願い
 
 動かなかった場合、**動かなかった場合ほど** GitHub の Issues に報告をお願いします。

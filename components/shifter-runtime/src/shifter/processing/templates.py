@@ -42,8 +42,14 @@ class ChatTemplate:
         for name in ('bos_token','eos_token','pad_token','unk_token'):
             value=tokenizer_configuration.get(name,'')
             self.defaults[name]=value.get('content','') if isinstance(value,dict) else (value or '')
+    def _message(self,message):
+        # Templates written for tool-capable chat servers read message.tool_calls
+        # unconditionally. Text-only requests carry no such field, and model
+        # templates are evaluated with StrictUndefined, so give every message an
+        # explicit empty list instead of leaving the attribute undefined.
+        message={**self.message_defaults,**message} if self.message_defaults else dict(message)
+        message.setdefault('tool_calls',[])
+        return message
     def render(self,messages,options=None):
-        if self.message_defaults:
-            messages=[{**self.message_defaults, **message} for message in messages]
-        values={**self.defaults,**(options or {}),'messages':messages}
+        values={**self.defaults,**(options or {}),'messages':[self._message(message) for message in messages]}
         return self.template.render(**values)
