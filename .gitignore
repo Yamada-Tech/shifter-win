@@ -9,6 +9,7 @@ __pycache__/
 /build-win.log
 /build-win.raw.log
 /pip-install.raw.log
+/pip-reinstall.raw.log
 /test-win.out.log
 /test-win.serve.log
 /test-win.serve.log.err.txt
