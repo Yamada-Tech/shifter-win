@@ -16,3 +16,4 @@ __pycache__/
 
 /components/shifter-launcher/build/
 /components/shifter-launcher/src/*.egg-info/
+/stage-install.log 
