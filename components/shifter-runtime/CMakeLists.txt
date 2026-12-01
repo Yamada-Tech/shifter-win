@@ -62,8 +62,16 @@ if(SHIFTER_BUILD_CUDA)
   target_link_libraries(_cuda PRIVATE shifter_cuda_recipe)
   set_target_properties(_cuda PROPERTIES INSTALL_RPATH "${CMAKE_INSTALL_RPATH}")
   install(TARGETS _cuda LIBRARY DESTINATION ${cuda_install_dir})
-  install(TARGETS shifter_native_core shifter_native_cpu shifter_native_ops shifter_native_pquant_e0
-    LIBRARY DESTINATION ${cuda_install_dir})
+  if(WIN32)
+    # MSVC classifies a SHARED library as RUNTIME, so LIBRARY DESTINATION alone
+    # moves these engine DLLs to bin/ while _cuda.pyd lands in shifter/. Python
+    # only searches the extension's own directory, so install them together.
+    install(TARGETS shifter_native_core shifter_native_cpu shifter_native_ops shifter_native_pquant_e0
+      RUNTIME DESTINATION ${cuda_install_dir})
+  else()
+    install(TARGETS shifter_native_core shifter_native_cpu shifter_native_ops shifter_native_pquant_e0
+      LIBRARY DESTINATION ${cuda_install_dir})
+  endif()
 endif()
 add_custom_target(shifter_package)
 if(TARGET _cuda)
