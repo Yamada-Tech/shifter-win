@@ -14,6 +14,7 @@ __pycache__/
 /test-win.serve.log
 /test-win.serve.log.err.txt
 /test-win.request.json
+/test-win.response.json
 /dist/
 
 /components/shifter-launcher/build/
