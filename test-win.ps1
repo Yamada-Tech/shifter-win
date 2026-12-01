@@ -51,14 +51,25 @@ param(
     [string]$Model = 'hif1000/Qwen3.8-27B-SQ2-GGUF',
     [int]$Port = 8000,
     [int]$ReadyTimeoutSeconds = 900,
-    [string]$PythonPath = 'C:\Users\owner\shifter-venv\Scripts\python.exe',
+    [string]$PythonPath = '',
     [string]$Prompt = 'Say OK.',
     [int]$MaxTokens = 16
 )
 
 $ErrorActionPreference = 'Stop'
+# Default to the bundled interpreter of an unpacked release folder, then the build venv.
+if (-not $PythonPath) {
+    $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+    $bundled = Join-Path $here 'python\python.exe'
+    $PythonPath = if (Test-Path $bundled) { $bundled } else { 'C:\Users\owner\shifter-venv\Scripts\python.exe' }
+}
 $Python = $PythonPath
-$ShifterExe = Join-Path (Split-Path $Python) 'shifter.exe'
+# In a venv shifter.exe sits next to python.exe; in an unpacked release it sits one
+# level above the bundled python folder.
+$ShifterExe = Join-Path (Split-Path -Parent $Python) 'shifter.exe'
+if (-not (Test-Path $ShifterExe)) {
+    $ShifterExe = Join-Path (Split-Path -Parent (Split-Path -Parent $Python)) 'shifter.exe'
+}
 $ServerLog = Join-Path (Get-Location) 'test-win.serve.log'
 
 function Write-Step([string]$title) {
