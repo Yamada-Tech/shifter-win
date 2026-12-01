@@ -5,8 +5,13 @@ __pycache__/
 
 /build/
 /build-win/
+/build-wheel-win/
 /build-win.log
 /build-win.raw.log
+/pip-install.raw.log
+/test-win.out.log
+/test-win.serve.log
+/test-win.serve.log.err.txt
 /dist/
 
 /components/shifter-launcher/build/

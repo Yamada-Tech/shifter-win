@@ -4,7 +4,29 @@
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
 import ctypes as C
+import os
 import numpy as np
+
+
+def _register_windows_dll_directories():
+    """Register CUDA runtime directories for this extension's imports.
+
+    Windows does not search PATH when resolving a loaded module's dependencies,
+    so both a machine-wide toolkit and NVIDIA's pip wheel layout are registered.
+    """
+    handles = []
+    roots = [value for value in (os.environ.get("CUDA_HOME"), os.environ.get("CUDA_PATH")) if value]
+    site_packages = Path(__file__).resolve().parents[1]
+    roots.extend(str(root) for root in sorted((site_packages / "nvidia").glob("*")) if (root / "bin").is_dir())
+    for root in dict.fromkeys(roots):
+        for suffix in (Path("bin"), Path("bin") / "x64", Path("bin") / "x86_64"):
+            directory = Path(root) / suffix
+            if directory.is_dir():
+                handles.append(os.add_dll_directory(str(directory)))
+    return handles
+
+
+_dll_search_handles = _register_windows_dll_directories() if os.name == "nt" else []
 
 _size = C.c_size_t
 

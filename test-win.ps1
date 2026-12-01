@@ -31,11 +31,12 @@ param(
     [switch]$Serve,
     [string]$Model = 'hif1000/Qwen3.8-27B-SQ2-GGUF',
     [int]$Port = 8000,
-    [int]$ReadyTimeoutSeconds = 900
+    [int]$ReadyTimeoutSeconds = 900,
+    [string]$PythonPath = 'C:\Users\owner\shifter-venv\Scripts\python.exe'
 )
 
 $ErrorActionPreference = 'Stop'
-$Python = 'C:\Users\owner\AppData\Local\Programs\Python\Python310\python.exe'
+$Python = $PythonPath
 $ShifterExe = Join-Path (Split-Path $Python) 'Scripts\shifter.exe'
 $ServerLog = Join-Path (Get-Location) 'test-win.serve.log'
 
