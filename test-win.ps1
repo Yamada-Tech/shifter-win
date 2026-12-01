@@ -131,15 +131,67 @@ try {
     }
     Write-Host 'server is ready.'
 
-    # curl is curl.exe on Windows 10+; -sS keeps errors visible.
+    # curl is curl.exe on Windows 10+; -sS keeps errors visible. PowerShell 5.1
+    # can strip double quotes from arguments handed to curl.exe, so the JSON body
+    # goes through a UTF-8 (no BOM) file with --data-binary instead.
     $body = '{"model":"' + $Model + '","messages":[{"role":"user","content":"Say OK."}],"max_tokens":16,"temperature":0}'
     Write-Host 'curl request body:'
     Write-Host $body
-    & curl.exe -sS -X POST "http://127.0.0.1:$Port/v1/chat/completions" `
-        -H 'Content-Type: application/json' -d $body
+    $bodyFile = Join-Path (Get-Location) 'test-win.request.json'
+    [System.IO.File]::WriteAllText($bodyFile, $body, (New-Object System.Text.UTF8Encoding($false)))
+    $requestStarted = Get-Date
+    $raw = & curl.exe -sS -X POST "http://127.0.0.1:$Port/v1/chat/completions" `
+        -H 'Content-Type: application/json' --data-binary "@$bodyFile" -w "`n%{http_code}"
     $curlExit = $LASTEXITCODE
+    $elapsedSeconds = ((Get-Date) - $requestStarted).TotalSeconds
+    Remove-Item -Force -ErrorAction SilentlyContinue $bodyFile
     Write-Host ''
     if ($curlExit -ne 0) { Fail 'curl /v1/chat/completions' $curlExit }
+    # -w appends the status code as the final line; everything above is the body.
+    $lines = @($raw) -split "`r?`n"
+    if ($lines.Count -lt 2) { Fail 'curl returned no HTTP status line' 1 }
+    $httpCode = ($lines[-1]).Trim()
+    $payload = (($lines[0..($lines.Count - 2)]) -join "`n")
+    Write-Host ('HTTP status: ' + $httpCode + '  elapsed: ' + ('{0:F1}' -f $elapsedSeconds) + ' s')
+    if ($httpCode -ne '200') {
+        Write-Host 'response body:'
+        Write-Host $payload
+        Fail "chat completion returned HTTP $httpCode" 1
+    }
+    if ($payload -notmatch '"choices"') {
+        Write-Host 'response body:'
+        Write-Host $payload
+        Fail 'chat completion response has no "choices" (treated as failure)' 1
+    }
+    Write-Host 'step 3 request succeeded; response follows.'
+    Write-Host $payload
+    try {
+        $json = $payload | ConvertFrom-Json
+        $choice = $json.choices[0]
+        Write-Host ''
+        Write-Host ('choices[0].message.content: ' + $choice.message.content)
+        if ($json.usage) {
+            Write-Host ('usage: prompt_tokens=' + $json.usage.prompt_tokens +
+                ' completion_tokens=' + $json.usage.completion_tokens +
+                ' total_tokens=' + $json.usage.total_tokens)
+            if ($json.usage.completion_tokens -gt 0) {
+                Write-Host ('completion tok/s (client-side, first request incl. warmup): ' +
+                    ('{0:F1}' -f ($json.usage.completion_tokens / $elapsedSeconds)))
+            }
+        }
+    } catch {
+        Write-Host ('(response was not valid JSON: ' + $_.Exception.Message + ')') -ForegroundColor Yellow
+    }
+    # The server reports measured rates in its own log; show them if present.
+    $rates = @()
+    foreach ($file in @($ServerLog, "$ServerLog.err.txt")) {
+        $rates += @(Get-Content -ErrorAction SilentlyContinue $file | Select-String -SimpleMatch 'tok/s')
+    }
+    if ($rates.Count) {
+        Write-Host ''
+        Write-Host 'server reported rates:'
+        $rates | ForEach-Object { Write-Host ('  ' + $_.Line.Trim()) }
+    }
     Write-Host 'step 3 passed.'
 } finally {
     Stop-Server 'cleanup'
