@@ -9,6 +9,7 @@ __pycache__/
 /build-win.log
 /build-win.raw.log
 /make-release.log
+/reinstall-win.log
 /dist/
 /build-wheel-release-*/
 /pip-install.raw.log
