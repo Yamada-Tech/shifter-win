@@ -5,6 +5,16 @@ hardware. Search existing issues and pull requests first. If you're proposing
 a new backend, a model family, or a change to default behavior, open an issue
 to discuss the use case and tradeoffs with us before starting implementation.
 
+## Multi-GPU direction
+
+Shifter is designed for inference on a single machine. Within that machine,
+we plan to prioritize tensor, sequence/context, and expert parallelism.
+We’ll revisit pipeline parallelism, including splitting whole layers across
+GPUs, after those approaches are in place. This keeps GPU placement and
+topology simpler while we build out multi-GPU support.
+
+Please open an issue before starting work on a new parallel execution path.
+
 ## Development setup
 
 Run these commands from the repository root in an active Python environment:
