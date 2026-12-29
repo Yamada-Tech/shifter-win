@@ -15,7 +15,7 @@
   Reused build tree (incremental). Default: build-wheel-win
 
 .PARAMETER Venv
-  Python used for building and installing.
+  Path to Scripts\python.exe. Defaults to the active venv, then the repository .venv.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\reinstall_win.ps1
@@ -23,7 +23,7 @@
 param(
     [string]$Architectures = '86',
     [string]$BuildDir = 'build-wheel-win',
-    [string]$Venv = 'C:\Users\owner\shifter-venv\Scripts\python.exe'
+    [string]$Venv = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +35,19 @@ function Fail([string]$what, $code) {
     Write-Host ('[reinstall] FAILED: ' + $what) -ForegroundColor Red
     if ($null -ne $code) { Write-Host ('[reinstall] exit code: ' + $code) -ForegroundColor Red }
     exit 1
+}
+
+if (-not $Venv) {
+    $venvRoot = if ($env:VIRTUAL_ENV) { $env:VIRTUAL_ENV } else { Join-Path $root '.venv' }
+    $Venv = Join-Path $venvRoot 'Scripts\python.exe'
+}
+if (-not (Test-Path -LiteralPath $Venv -PathType Leaf)) {
+    Fail 'Build Python not found. Specify -Venv with the path to Scripts\python.exe.' 1
+}
+$Venv = (Resolve-Path -LiteralPath $Venv).ProviderPath
+$venvRoot = Split-Path -Parent (Split-Path -Parent $Venv)
+if (-not (Test-Path -LiteralPath (Join-Path $venvRoot 'pyvenv.cfg') -PathType Leaf)) {
+    Fail 'Specify a virtual environment interpreter with -Venv.' 1
 }
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

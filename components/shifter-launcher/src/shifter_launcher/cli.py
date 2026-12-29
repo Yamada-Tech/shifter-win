@@ -60,12 +60,34 @@ def write_state(root, state):
 
 @contextmanager
 def install_lock(root):
-    import fcntl
-
     root.mkdir(parents=True, exist_ok=True)
-    with (root / "install.lock").open("a") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
-        yield
+    with (root / "install.lock").open("a+b") as stream:
+        if os.name != "nt":
+            import fcntl
+
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            yield
+            return
+
+        import errno
+        import msvcrt
+        import time
+
+        # Lock the same byte even for an empty or previously used lock file.
+        # LK_LOCK gives up after ten retries; installations can take longer.
+        stream.seek(0)
+        while True:
+            try:
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError as exc:
+                if exc.errno != errno.EACCES:
+                    raise
+                time.sleep(0.1)
+        try:
+            yield
+        finally:
+            msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def check_platform():

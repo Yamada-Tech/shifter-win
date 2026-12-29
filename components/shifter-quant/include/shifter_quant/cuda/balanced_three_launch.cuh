@@ -134,9 +134,9 @@ void launch_projection(const bf* input, const ProjectionOperands& w, bf* output,
      const int token_tiles = (t + Schedule::Tokens - 1) / Schedule::Tokens;
      const dim3 grid(rows / Schedule::Rows * Schedule::Group,
                      (token_tiles + Schedule::Group - 1) / Schedule::Group);
-     constexpr int shared_bytes = Output == ProductOutput::PairedSwiGlu ?
-         sizeof(PairedSwiGluShared<Schedule>) : 0;
      const auto issue = [&]<bool Tiled>() {
+         constexpr int shared_bytes = Output == ProductOutput::PairedSwiGlu ?
+             sizeof(PairedSwiGluShared<Schedule>) : 0;
          constexpr auto kernel = product_pipelined<Schedule, Output, FullTokenTiles, FixedK, Tiled>;
          if constexpr (shared_bytes != 0)
              check_cuda(cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize,

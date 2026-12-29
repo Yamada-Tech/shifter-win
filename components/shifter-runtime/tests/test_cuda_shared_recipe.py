@@ -41,7 +41,7 @@ def test_compatible_device_reaches_artifact_preparation_with_same_recipe(monkeyp
     path = tmp_path / 'component.json'
     path.write_text(json.dumps(dict(schema=1, id='shifter/cuda/qwen', backend='cuda',
         compute_capabilities=[[8, 6]], cuda_architectures=['86'],
-        features={'tma': False, 'fp8_mma': False, 'e0m3': False})))
+        features={'tma': False, 'e0m3': False})))
     availability = component_availability(metadata=path, devices=[{'device': 0, 'compute_capability': gpu}])
     monkeypatch.setattr(components, 'component_availability', lambda _: availability)
     monkeypatch.setattr(shifter, '_cuda', SimpleNamespace(device_capabilities=lambda _: {
@@ -102,3 +102,33 @@ def test_gdn_record_schedule_is_an_opt_in_profile_binding():
     assert candidate.recipe_id == default.recipe_id
     assert GDN_RECORD_ROLE not in default.configuration["kernel_bindings"]
     assert candidate.configuration["kernel_bindings"][GDN_RECORD_ROLE] == GDN_RECORD_SHARED_QK
+
+
+@pytest.mark.parametrize("speculative,expected_depth", [
+    ({}, 3),
+    ({"method": "none"}, 0),
+    ({"method": "mtp", "max_tokens": 2}, 2),
+    ({"max_tokens": 4}, 4),
+])
+def test_qwen4_mtp_default_and_explicit_override(speculative, expected_depth):
+    from shifter.recipes.shifter.qwen4_moe.cuda import Qwen4MoeRecipe
+
+    artifact = Artifact(Path("model.gguf"), "qwen4_moe", False, {"default": None}, {
+        "artifact_format": "qwen4exp-mapped-sq",
+        "config": {"max_position_embeddings": 1048576, "mtp_draft_layers": 1},
+    })
+    plan = Qwen4MoeRecipe().resolve(RecipeContext(artifact, {"speculative": speculative}, Path(".")))
+    assert plan.configuration["mtp_depth"] == expected_depth
+
+
+@pytest.mark.parametrize("speculative", [{}, {"method": "mtp"}, {"method": "none"}])
+def test_qwen4_without_mtp_uses_ordinary_decode(speculative, caplog):
+    from shifter.recipes.shifter.qwen4_moe.cuda import Qwen4MoeRecipe
+
+    artifact = Artifact(Path("model.gguf"), "qwen4_moe", False, {"default": None}, {
+        "artifact_format": "qwen4exp-mapped-sq",
+        "config": {"max_position_embeddings": 1048576, "mtp_draft_layers": 0},
+    })
+    plan = Qwen4MoeRecipe().resolve(RecipeContext(artifact, {"speculative": speculative}, Path(".")))
+    assert plan.configuration["mtp_depth"] == 0
+    assert ("no MTP draft block" in caplog.text) == (speculative.get("method") == "mtp")

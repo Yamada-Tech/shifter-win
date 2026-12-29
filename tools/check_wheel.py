@@ -72,7 +72,10 @@ def check_wheel(path: Path, *, cuda: bool, blackwell: bool = False, runtime_only
         }
         if cuda:
             required.add(CUDA_METADATA)
-            required.update("shifter/" + name for name in CUDA_LIBRARIES)
+            if path.name.endswith("-win_amd64.whl"):
+                required.update("shifter/" + name[3:-3] + ".dll" for name in CUDA_LIBRARIES)
+            else:
+                required.update("shifter/" + name for name in CUDA_LIBRARIES)
         missing = required - names
         if missing:
             raise ValueError("missing wheel files: " + ", ".join(sorted(missing)))

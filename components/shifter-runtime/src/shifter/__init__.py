@@ -2,7 +2,7 @@
 
 import os
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.2.0"
 
 if os.name == "nt":
     # Windows extensions resolve their imports only from their own directory and

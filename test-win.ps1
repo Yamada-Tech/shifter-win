@@ -57,11 +57,22 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# Default to the bundled interpreter of an unpacked release folder, then the build venv.
+# Default to the bundled interpreter of an unpacked release folder, then detect Python 3.11.
 if (-not $PythonPath) {
     $here = Split-Path -Parent $MyInvocation.MyCommand.Path
     $bundled = Join-Path $here 'python\python.exe'
-    $PythonPath = if (Test-Path $bundled) { $bundled } else { 'C:\Users\owner\shifter-venv\Scripts\python.exe' }
+    if (Test-Path $bundled) {
+        $PythonPath = $bundled
+    } else {
+        # Detect Python 3.11 via py launcher.
+        $py311 = & py -3.11 -c "import sys; print(sys.executable)" 2>$null
+        if ($py311 -and (Test-Path $py311)) {
+            $PythonPath = $py311
+        } else {
+            Write-Error 'Python 3.11 not found. Install it or provide -PythonPath parameter.'
+            exit 1
+        }
+    }
 }
 $Python = $PythonPath
 # In a venv shifter.exe sits next to python.exe; in an unpacked release it sits one

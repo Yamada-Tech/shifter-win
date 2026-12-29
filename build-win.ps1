@@ -18,8 +18,18 @@ if (-not $vsInstall) {
 
 $devCmd = Join-Path $vsInstall 'Common7\Tools\VsDevCmd.bat'
 
-$pythonexe = 'C:\Users\owner\AppData\Local\Programs\Python\Python310\python.exe'
-$pybinddir = 'C:\Users\owner\AppData\Local\Programs\Python\Python310\lib\site-packages\pybind11\share\cmake\pybind11'
+# Detect Python 3.11 (required for cp311 wheel compatibility) via py launcher.
+$pythonexe = 'py -3.11'
+try {
+    $pybinddir = & py -3.11 -c "import pybind11,sys; sys.stdout.write(pybind11.get_cmake_dir())" 2>$null
+    if (-not $pybinddir -or -not (Test-Path $pybinddir)) {
+        Write-Error "pybind11 not found in Python 3.11. Install it with: py -3.11 -m pip install pybind11"
+        exit 1
+    }
+} catch {
+    Write-Error "Python 3.11 not found. Install it from python.org or via 'py -3.11'."
+    exit 1
+}
 
 $configureCmd = "call $([char]34)$devCmd$([char]34) -arch=x64 -host_arch=x64 && $vsLangSet cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=86 -DSHIFTER_BUILD_CUDA=ON -DPython3_EXECUTABLE=$pythonexe -Dpybind11_DIR=$pybinddir"
 $buildCmd = "call $([char]34)$devCmd$([char]34) -arch=x64 -host_arch=x64 && $vsLangSet cmake --build build-win -j $Jobs -- -k 0 > build-win.raw.log 2>&1"

@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +16,26 @@ class LauncherTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
+
+    def test_install_lock_serializes_and_releases_after_error(self):
+        started = threading.Event()
+        acquired = threading.Event()
+
+        def contender():
+            started.set()
+            with cli.install_lock(self.root):
+                acquired.set()
+
+        worker = threading.Thread(target=contender, daemon=True)
+        with self.assertRaisesRegex(RuntimeError, "install failed"):
+            with cli.install_lock(self.root):
+                worker.start()
+                self.assertTrue(started.wait(5))
+                self.assertFalse(acquired.wait(0.3))
+                raise RuntimeError("install failed")
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(acquired.is_set())
 
     def test_latest_manifest_and_versioned_asset(self):
         wheel = b"wheel content"

@@ -30,7 +30,7 @@
 #>
 param(
     [string]$Architectures = '80;86;89',
-    [string]$Venv = 'C:\Users\owner\shifter-venv\Scripts\python.exe',
+    [string]$Venv = '',
     [string]$EmbedUrl = 'https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip',
     [switch]$Fresh
 )
@@ -74,6 +74,24 @@ if (-not $cudaRoot -and (Test-Path "$env:ProgramFiles\NVIDIA GPU Computing Toolk
     $cudaRoot = "$env:ProgramFiles\NVIDIA GPU Computing Toolkit\CUDA\v13.3"
 }
 if (-not $cudaRoot) { Fail 'CUDA_PATH is not set and CUDA 13.3 was not found' 1 }
+
+# Detect Python 3.11 venv if not explicitly provided.
+if (-not $Venv) {
+    $pyCmd = Get-Command py -ErrorAction SilentlyContinue
+    if ($pyCmd) {
+        $py311 = & py -3.11 -c "import sys; print(sys.executable)" 2>$null
+        if ($py311 -and (Test-Path $py311)) {
+            # Check if it's a venv (has Scripts\python.exe sibling) or system Python.
+            $scriptDir = Split-Path -Parent $py311
+            if (Test-Path (Join-Path $scriptDir 'pip.exe')) {
+                $Venv = $py311
+            }
+        }
+    }
+    if (-not $Venv) {
+        Fail 'Python 3.11 with pip not found. Provide -Venv parameter or install Python 3.11.' 1
+    }
+}
 Say "toolchain: VS=$vsInstall CUDA=$cudaRoot python=$Venv"
 
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
@@ -121,7 +139,7 @@ $code = Invoke-Logged $Venv @('-m', 'pip', 'wheel', '.', '--no-build-isolation',
     ('-Ccmake.define.Python3_EXECUTABLE=' + $Venv),
     ('-Ccmake.define.pybind11_DIR=' + $pybindDir))
 if ($code -ne 0) { Get-Content $log -Tail 30 | ForEach-Object { Write-Host $_ }; Fail 'pip wheel' $code }
-$wheel = Get-ChildItem -LiteralPath $dist -Filter 'shifter_runtime-*.whl' |
+$wheel = Get-ChildItem -LiteralPath $dist -Filter "shifter_runtime-$version-cp311-*-win_amd64.whl" |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $wheel) { Fail 'no shifter_runtime wheel found in dist\' 1 }
 Say ('wheel: ' + $wheel.Name + ' (' + [math]::Round($wheel.Length / 1MB, 1) + ' MB)')
@@ -150,15 +168,20 @@ Say ('embed: ' + $pth.Name + ' -> site-packages enabled')
 Say 'step 3: install the wheel and its base requirements'
 $sitePackages = Join-Path $pythonDir 'Lib\site-packages'
 New-Item -ItemType Directory -Force -Path $sitePackages | Out-Null
-$code = Invoke-Logged $Venv @('-m', 'pip', 'install', '--no-deps', '--no-index',
-    '--target', $sitePackages, '--upgrade', $wheel.FullName)
+# Resolve by name so pip does not record the local wheel path in direct_url.json.
+$code = Invoke-Logged $Venv @('-m', 'pip', 'install', '--no-deps', '--no-index', '--no-compile',
+    '--target', $sitePackages, '--upgrade', '--find-links', $dist, "shifter-runtime==$version")
 if ($code -ne 0) { Get-Content $log -Tail 20 | ForEach-Object { Write-Host $_ }; Fail 'installing the wheel' $code }
 # The base requirements only: the CUDA extras would pull a second cuBLAS into the zip.
-$code = Invoke-Logged $Venv @('-m', 'pip', 'install', '--only-binary=:all:', '--upgrade',
+$code = Invoke-Logged $Venv @('-m', 'pip', 'install', '--only-binary=:all:', '--upgrade', '--no-compile',
     '--target', $sitePackages,
     'numpy>=1.26,<3', 'pydantic>=2.11,<3', 'PyYAML>=6,<7', 'huggingface-hub>=1.1,<3',
-    'tokenizers>=0.21,<1', 'jinja2>=3.1.6,<4')
+    'tokenizers>=0.21,<1', 'tiktoken>=0.9,<1', 'jinja2>=3.1.6,<4')
 if ($code -ne 0) { Get-Content $log -Tail 20 | ForEach-Object { Write-Host $_ }; Fail 'installing base requirements' $code }
+# pip's console wrappers embed the build interpreter path. The portable launcher
+# invokes shifter.cli directly, so none of these wrappers belongs in the ZIP.
+$wrappers = Join-Path $sitePackages 'bin'
+if (Test-Path -LiteralPath $wrappers) { Remove-Item -LiteralPath $wrappers -Recurse -Force }
 
 # ---------------------------------------------------------------- 4. native DLLs
 Say 'step 4: copy the CUDA and MSVC runtime DLLs'

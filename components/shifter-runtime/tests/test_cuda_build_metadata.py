@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CAPABILITIES = [75, 80, 86, 89, 90, 100, 120, 121, 130]
 
 
-def generate(tmp_path, targets):
+def generate(tmp_path, targets, *, msvc=False):
     cmake = shutil.which('cmake')
     if cmake is None:
         bundled = Path(sys.executable).parent / 'cmake'
@@ -26,7 +26,8 @@ def generate(tmp_path, targets):
     script.write_text(f'''cmake_minimum_required(VERSION 3.28)
 set(SHIFTER_SOURCE_ROOT [=[{ROOT}]=])
 set(PROJECT_BINARY_DIR [=[{tmp_path}]=])
-set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_NAME {'Windows' if msvc else 'Linux'})
+set(MSVC {int(msvc)})
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 include("${{SHIFTER_SOURCE_ROOT}}/cmake/cuda/Build.cmake")
 shifter_native_configure_platform()
@@ -36,7 +37,7 @@ shifter_native_configure_platform()
 
 
 def native_answers(tmp_path):
-    compiler = shutil.which('g++') or shutil.which('clang++')
+    compiler = shutil.which('g++') or shutil.which('clang++') or shutil.which('cl.exe')
     if compiler is None:
         pytest.skip('C++ compiler is required to check generated compatibility predicates')
     source = tmp_path / 'predicate.cpp'
@@ -44,17 +45,21 @@ def native_answers(tmp_path):
 #include <iostream>
 #include "shifter/recipes/types/cuda/native/core/platform.h"
 int main(int argc, char** argv) {
-    std::cout << SHIFTER_NATIVE_HAS_TMA << " " << SHIFTER_NATIVE_HAS_FP8_MMA
-              << " " << SHIFTER_NATIVE_HAS_E0M3 << "\\n";
+    std::cout << SHIFTER_NATIVE_HAS_TMA << " " << SHIFTER_NATIVE_HAS_E0M3 << "\\n";
     for (int i=1; i<argc; ++i) {
         const int capability=std::atoi(argv[i]);
         std::cout << bool(SHIFTER_NATIVE_COMPATIBLE_CAPABILITY(capability)) << " ";
     }
 }
 ''')
-    binary = tmp_path / 'predicate'
-    built = subprocess.run([compiler, '-std=c++17', '-O0', '-I', str(tmp_path / 'generated'),
-                            str(source), '-o', str(binary)], text=True, capture_output=True)
+    binary = tmp_path / ('predicate.exe' if sys.platform == 'win32' else 'predicate')
+    if Path(compiler).name.lower() == 'cl.exe':
+        command = [compiler, '/nologo', '/std:c++17', '/EHsc', '/I', str(tmp_path / 'generated'),
+                   str(source), '/Fe:' + str(binary)]
+    else:
+        command = [compiler, '-std=c++17', '-O0', '-I', str(tmp_path / 'generated'),
+                   str(source), '-o', str(binary)]
+    built = subprocess.run(command, cwd=tmp_path, text=True, capture_output=True)
     assert built.returncode == 0, built.stdout + built.stderr
     result = subprocess.check_output([str(binary), *map(str, CAPABILITIES)], text=True).splitlines()
     return [bool(int(x)) for x in result[0].split()], [bool(int(x)) for x in result[1].split()]
@@ -73,7 +78,7 @@ def test_cmake_cpp_and_python_agree(tmp_path, targets):
     assert declaration['cuda_architectures'] == targets
     assert declaration['id'] == 'shifter/cuda/qwen'
     features, native = native_answers(tmp_path)
-    assert features == [declaration['features'][name] for name in ('tma', 'fp8_mma', 'e0m3')]
+    assert features == [declaration['features'][name] for name in ('tma', 'e0m3')]
     devices = [{'device': i, 'compute_capability': [cap // 10, cap % 10]} for i, cap in enumerate(CAPABILITIES)]
     python = [component_availability(i, metadata=metadata, devices=devices,
               host={'system': 'Linux', 'processor': 'x86_64'})['status'] == 'compatible'
@@ -84,12 +89,12 @@ def test_cmake_cpp_and_python_agree(tmp_path, targets):
 
 
 @pytest.mark.parametrize('targets,expected', [
-    (['80-real', '120a-real'], {'tma': False, 'fp8_mma': False, 'e0m3': False}),
-    (['86', '120a-real'], {'tma': False, 'fp8_mma': False, 'e0m3': False}),
-    (['90-real', '120a-real'], {'tma': True, 'fp8_mma': False, 'e0m3': False}),
-    (['120a-real'], {'tma': True, 'fp8_mma': True, 'e0m3': True}),
-    (['120-real'], {'tma': True, 'fp8_mma': False, 'e0m3': False}),
-    (['120-real', '120a-real'], {'tma': True, 'fp8_mma': False, 'e0m3': False}),
+    (['80-real', '120a-real'], {'tma': False, 'e0m3': False}),
+    (['86', '120a-real'], {'tma': False, 'e0m3': False}),
+    (['90-real', '120a-real'], {'tma': True, 'e0m3': False}),
+    (['120a-real'], {'tma': True, 'e0m3': True}),
+    (['120-real'], {'tma': True, 'e0m3': False}),
+    (['120-real', '120a-real'], {'tma': True, 'e0m3': False}),
 ])
 def test_compiled_features_are_safe_for_every_target(tmp_path, targets, expected):
     generated = generate(tmp_path, targets)
@@ -97,7 +102,7 @@ def test_compiled_features_are_safe_for_every_target(tmp_path, targets, expected
     declaration = json.loads((tmp_path / 'component.json').read_text())
     assert declaration['features'] == expected
     compiled, _ = native_answers(tmp_path)
-    assert compiled == [expected[k] for k in ('tma', 'fp8_mma', 'e0m3')]
+    assert compiled == [expected[k] for k in ('tma', 'e0m3')]
 
 
 @pytest.mark.parametrize('targets', [['75'], ['75-real', '120a-real']])
@@ -112,3 +117,12 @@ def test_empty_target_list_rejected_at_configuration(tmp_path):
     generated = generate(tmp_path, [])
     assert generated.returncode != 0
     assert not (tmp_path / 'component.json').exists()
+
+
+def test_msvc_disables_overaligned_tma_descriptors(tmp_path):
+    generated = generate(tmp_path, ['120a'], msvc=True)
+    assert generated.returncode == 0, generated.stdout + generated.stderr
+    features = json.loads((tmp_path / 'component.json').read_text())['features']
+    assert features['tma'] is False
+    assert features['e0m3'] is True
+    assert native_answers(tmp_path)[0] == [False, True]
